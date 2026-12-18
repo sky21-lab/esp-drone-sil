@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/78a03067-83ca-4c72-aa84-37bfebc03a6e
+
 # ESP-Drone fixed-wing SIL
 
 The Three.js viewer replays flights from the C/C++ six-degree-of-freedom simulator.
