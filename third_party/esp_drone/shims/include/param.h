@@ -1,0 +1,5 @@
+#pragma once
+
+#define PARAM_GROUP_START(NAME)
+#define PARAM_ADD(TYPE, NAME, ADDRESS)
+#define PARAM_GROUP_STOP(NAME)

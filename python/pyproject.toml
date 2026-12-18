@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp-drone-sil"
+version = "0.1.0"
+description = "Python SIL test harness for ESP-Drone Fixed-Wing 6-DOF closed-loop simulation"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "matplotlib>=3.7",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["esp_drone_sil*"]

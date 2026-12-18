@@ -1,0 +1,97 @@
+{
+	"configurations" : 
+	[
+		{
+			"abstractTargets" : [],
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"jsonFile" : "directory-.-f040eec181a89de70dbe.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3,
+						4
+					]
+				}
+			],
+			"name" : "",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "esp_drone_sil",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3,
+						4
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "esp_drone_math_core::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-esp_drone_math_core-b007e11cef5ef7dc7d67.json",
+					"name" : "esp_drone_math_core",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "esp_drone_sil::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-esp_drone_sil-b55909d1221afa34d1a4.json",
+					"name" : "esp_drone_sil",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "esp_drone_sil_cli::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-esp_drone_sil_cli-27201e4cec0c079b5f90.json",
+					"name" : "esp_drone_sil_cli",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "fw_sil_engine::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-fw_sil_engine-8d07c516f60faf051900.json",
+					"name" : "fw_sil_engine",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "test_sil_core::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-test_sil_core-c7c1b84871703a425dee.json",
+					"name" : "test_sil_core",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Users/SAIKALYAN YELIKE/Projects/Embedded/ESP32/esp-drone-sil/build",
+		"source" : "C:/Users/SAIKALYAN YELIKE/Projects/Embedded/ESP32/esp-drone-sil"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 10
+	}
+}
