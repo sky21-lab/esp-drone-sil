@@ -359,54 +359,61 @@ void fw6dofSetPoseEuler(fw6dofModel_t *model,
   updateDerivedOutputs(model);
 }
 
+// With zero wind and theta = alpha + path angle, pitch moment fixes elevator.
+// Thrust is along body X, so body Z can be solved independently from throttle.
+static float trimResidual(const fw6dofParams_t *prm, float va, float alpha, float pathRad,
+                          fwActuators_t *act, float *requiredThrust) {
+  rkState_t s = {0};
+  const fwWind_t calm = {0};
+  s.u = va * cosf(alpha);
+  s.w = va * sinf(alpha);
+  eulerToQuat(0.0f, alpha + pathRad, 0.0f, s.q);
+  float de = -(prm->Cm0 + prm->Cm_alpha * alpha) / prm->Cm_de;
+  act->elevator = clampf(de / prm->maxElevatorRad, -1.0f, 1.0f);
+  float fx, fy, fz, l, m, n;
+  computeForcesAndMoments(prm, &s, &calm, act, &fx, &fy, &fz, &l, &m, &n,
+                          NULL, NULL, NULL, NULL, NULL, NULL);
+  *requiredThrust = -fx;
+  return fz;
+}
+
 void fw6dofComputeLevelTrim(fw6dofModel_t *model,
                             float targetAirspeed,
                             float altitudeMeters,
                             float headingRad,
                             fwActuators_t *trimActuatorsOut,
                             bool applyToModel) {
+  fw6dofComputePathTrim(model, targetAirspeed, altitudeMeters, headingRad, 0.0f,
+                       trimActuatorsOut, applyToModel);
+}
+
+void fw6dofComputePathTrim(fw6dofModel_t *model, float targetAirspeed,
+                          float altitudeMeters, float headingRad, float pathRad,
+                          fwActuators_t *trimActuatorsOut, bool applyToModel) {
   if (!model) return;
   const fw6dofParams_t *prm = &model->params;
   const float Va = (targetAirspeed > 5.0f) ? targetAirspeed : 16.0f;
-  const float qbar = 0.5f * prm->rho * Va * Va;
-  const float S = prm->wingArea;
-  const float AR = (prm->wingSpan * prm->wingSpan) / S;
-
-  // Solve CL_req = W / (qbar * S) iteratively for alpha & elevator
-  const float W = prm->mass * prm->gravity;
-  float alpha = 0.04f;
-  float de_rad = 0.0f;
-  for (int iter = 0; iter < 30; iter++) {
-    // Pitching moment balance: Cm0 + Cm_alpha * alpha + Cm_de * de_rad = 0
-    de_rad = -(prm->Cm0 + prm->Cm_alpha * alpha) / prm->Cm_de;
-    // Lift balance in level flight (gamma = 0 -> theta = alpha):
-    // L * cos(alpha) + D * sin(alpha) + T * sin(alpha) ~ W -> CL ~ W / (qbar * S)
-    const float CL_req = W / (qbar * S);
-    alpha = (CL_req - prm->CL0 - prm->CL_de * de_rad) / prm->CL_alpha;
+  fwActuators_t trimAct = {0};
+  float thrust = 0.0f;
+  // Scan for the first crossing because lift can fall near stall.
+  float lo = -prm->alphaStall, hi = lo;
+  for (int i = 1; i <= 80; ++i) {
+    hi = prm->alphaStall * (i / 40.0f - 1.0f);
+    if (trimResidual(prm, Va, hi, pathRad, &trimAct, &thrust) <= 0.0f) break;
+    lo = hi;
   }
-
-  const float CL_trim = prm->CL0 + prm->CL_alpha * alpha + prm->CL_de * de_rad;
-  const float CD_trim = prm->CDp + (CL_trim * CL_trim) / ((float)M_PI * prm->oswaldE * AR) + prm->CD_de * fabsf(de_rad);
-  const float drag_trim = qbar * S * CD_trim;
-  const float lift_trim = qbar * S * CL_trim;
-
-  // Force balance along velocity: T * cos(alpha) = drag_trim (exact in level flight: T*cos(a) = D, T*sin(a) + L = W)
-  const float thrust_req = drag_trim / fmaxf(cosf(alpha), 0.5f);
-  (void)lift_trim;
-
-  // Invert prop model: fProp = 0.5 * rho * S_prop * C_prop * ((kMotor*dt)^2 - Va^2)
+  for (int i = 0; i < 24; ++i) {
+    float mid = 0.5f * (lo + hi);
+    if (trimResidual(prm, Va, mid, pathRad, &trimAct, &thrust) > 0.0f) lo = mid;
+    else hi = mid;
+  }
+  const float alpha = 0.5f * (lo + hi);
+  trimResidual(prm, Va, alpha, pathRad, &trimAct, &thrust);
   const float propDenom = 0.5f * prm->rho * prm->propArea * prm->propCoeff;
-  float dt = 0.5f;
   if (propDenom > 1e-6f && prm->kMotor > 1e-3f) {
-    const float v_exit2 = thrust_req / propDenom + Va * Va;
-    dt = sqrtf(fmaxf(v_exit2, 0.0f)) / prm->kMotor;
+    float exitSpeed = sqrtf(fmaxf(Va * Va + thrust / propDenom, 0.0f));
+    trimAct.throttle = clampf(exitSpeed / prm->kMotor, 0.0f, 1.0f);
   }
-
-  fwActuators_t trimAct;
-  trimAct.aileron = 0.0f;
-  trimAct.elevator = clampf(de_rad / prm->maxElevatorRad, -1.0f, 1.0f);
-  trimAct.rudder = 0.0f;
-  trimAct.throttle = clampf(dt, 0.0f, 1.0f);
 
   if (trimActuatorsOut) {
     *trimActuatorsOut = trimAct;
@@ -416,7 +423,7 @@ void fw6dofComputeLevelTrim(fw6dofModel_t *model,
     model->state.actualActuators = trimAct;
     fw6dofSetPoseEuler(model,
                        0.0f, 0.0f, -altitudeMeters,
-                       0.0f, alpha, headingRad,
+                       0.0f, alpha + pathRad, headingRad,
                        Va * cosf(alpha), 0.0f, Va * sinf(alpha),
                        0.0f, 0.0f, 0.0f);
     model->state.simTimeSec = 0.0;
@@ -478,6 +485,37 @@ void fw6dofStep(fw6dofModel_t *model, const fwActuators_t *cmd, float dt) {
   st->q_rate += h6 * (k1.q_rate + 2.0f*k2.q_rate + 2.0f*k3.q_rate + k4.q_rate);
   st->r      += h6 * (k1.r      + 2.0f*k2.r      + 2.0f*k3.r      + k4.r);
 
+  // Straight runway with a rigid normal constraint and rolling resistance.
+  // Release the nose wheel for rotation. During rollout lower the nose at
+  // a bounded rate and apply longitudinal braking without reversing.
+  if (model->runwayMode != FW_RUNWAY_OFF &&
+      (st->pd >= 0.0f || model->runwayMode == FW_RUNWAY_BRAKE)) {
+    float roll, pitch, yaw;
+    quatToEuler(st->q, &roll, &pitch, &yaw);
+    const bool braking = model->runwayMode == FW_RUNWAY_BRAKE;
+    const float decel = 0.02f * prm->gravity + (braking ? model->brakeDecel : 0.0f);
+    const float speed = fmaxf(0.0f, st->u*cosf(pitch) + st->w*sinf(pitch) - decel*dt);
+    if (braking) {
+      const float oldPitch = st->pitch;
+      pitch = oldPitch - clampf(oldPitch, -0.3f*dt, 0.3f*dt);
+      st->q_rate = (pitch - oldPitch) / dt;
+    } else if (model->runwayMode == FW_RUNWAY_ROLL || pitch < 0.0f) {
+      pitch = 0.0f;
+      st->q_rate = 0.0f;
+    }
+    st->pd = st->v = st->p = st->r = 0.0f;
+    st->u = speed * cosf(pitch);
+    st->w = speed * sinf(pitch);
+    eulerToQuat(0.0f, pitch, yaw, st->q);
+    updateDerivedOutputs(model);
+    // Include the runway reaction in the simulated accelerometer.
+    const float accel = (speed - hypotf(y0.u, y0.w)) / dt;
+    st->specForceX = accel*cosf(pitch) + prm->gravity*sinf(pitch);
+    st->specForceY = 0.0f;
+    st->specForceZ = accel*sinf(pitch) - prm->gravity*cosf(pitch);
+    st->simTimeSec += (double)dt;
+    return;
+  }
   if (prm->enableGroundClamp && st->pd > 0.0f) {
     st->pd = 0.0f;
     if (st->w > 0.0f) st->w = 0.0f;

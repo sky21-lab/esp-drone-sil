@@ -112,6 +112,7 @@ struct silContext_s {
 void silGetDefaultConfig(silConfig_t *cfg);
 void silInit(silContext_t *ctx, const silConfig_t *cfg);
 void silTrimAndSyncEstimator(silContext_t *ctx, float targetAirspeed, float altitudeM, float headingDeg);
+void silInitFlightPath(silContext_t *ctx, float speed, float altitude, float headingDeg, float pathDeg);
 void silStep(silContext_t *ctx);
 
 #ifdef __cplusplus

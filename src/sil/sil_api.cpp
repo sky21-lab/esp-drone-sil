@@ -65,6 +65,17 @@ void silTrimLevel(silHandle_t handle,
   silTrimAndSyncEstimator(ctx, targetAirspeed, altitudeM, headingDeg);
 }
 
+void silTrimPath(silHandle_t handle, float speed, float altitude, float headingDeg, float pathDeg) {
+  silInitFlightPath(asCtx(handle), speed, altitude, headingDeg, pathDeg);
+}
+
+void silSetRunwayMode(silHandle_t handle, fwRunwayMode_t mode, float brakeDecel) {
+  silContext_t *ctx = asCtx(handle);
+  if (!ctx) return;
+  ctx->plant.runwayMode = mode;
+  ctx->plant.brakeDecel = brakeDecel;
+}
+
 void silSetWind(silHandle_t handle, float windN, float windE, float windD) {
   silContext_t *ctx = asCtx(handle);
   if (!ctx) return;

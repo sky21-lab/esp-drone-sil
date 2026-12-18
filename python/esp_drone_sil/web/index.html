@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP-Drone · Flight replay</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 32" width="38" aria-hidden="true"><path fill="#ff8453" d="M0 25 20 2l20 23-20-10Z"/><path fill="#fff" d="m11 24 9-5 9 5-9 5Z"/></svg>
+      ESP-Drone <span>SIL</span>
+    </div>
+    <label>Flight
+      <select id="mission">
+        <option value="waypoint">Waypoint circuit</option>
+        <option value="runway">Runway flight</option>
+        <option value="stabilize">Climbing turn</option>
+        <option value="trim">Level flight</option>
+      </select>
+    </label>
+    <label>Feedback
+      <select id="feedback">
+        <option value="truth">Ground truth</option>
+        <option value="kalman">Kalman</option>
+      </select>
+    </label>
+    <button id="design" disabled>Flight setup</button>
+    <span class="status" id="status">Initializing</span>
+  </header>
+  <dialog id="setup" aria-labelledby="setupTitle">
+    <form id="designForm">
+      <div class="bar">
+        <h1 id="setupTitle">Flight setup</h1>
+        <select id="designMission" aria-label="Flight to configure"></select>
+        <button type="button" id="cancel" aria-label="Close without applying">×</button>
+      </div>
+      <div class="columns">
+        <section>
+          <h2 id="flightHeading">Level flight</h2>
+          <div class="fields" id="condition"></div>
+          <div id="runwaySettings" hidden>
+            <h2>Takeoff</h2><div class="fields" id="takeoff"></div>
+            <h2>Cruise</h2><div class="fields" id="cruise"></div>
+            <h2>Landing</h2><div class="fields" id="landing"></div>
+          </div>
+          <h2>Aircraft</h2>
+          <div class="fields" id="airframe"></div>
+        </section>
+        <section>
+          <div class="bar">
+            <h2 id="trimTitle">Trim solution</h2>
+            <button type="button" id="calculate">Calculate trim</button>
+          </div>
+          <div id="solution"></div>
+          <p id="runwayNote" hidden>Trim assumes a steady climb, level cruise and steady descent. Rotation, flare and braking are transitions. PID redesign uses the cruise point.</p>
+          <div class="bar">
+            <h2>PID gains</h2>
+            <button type="button" id="undo" hidden>Undo redesign</button>
+            <button type="button" id="tune">Redesign PID</button>
+          </div>
+          <div id="gains"></div>
+          <p>Redesign tests six loops with ground-truth feedback. A shorter time constant requests faster tracking. Tune altitude manually for waypoint flights.</p>
+          <div id="comparison" hidden>
+            <div class="bar">
+              <span id="score"></span>
+              <select id="metric" aria-label="Step response">
+                <option value="roll">Roll · °</option>
+                <option value="pitch">Δ pitch · °</option>
+                <option value="speed">Δ airspeed · m/s</option>
+              </select>
+            </div>
+            <svg id="responsePlot" viewBox="0 0 420 125" role="img" aria-label="Six-second response comparison"></svg>
+            <div class="legend"><span>Before</span><span>Redesigned</span><span>Target</span></div>
+          </div>
+        </section>
+      </div>
+      <div class="bar actions">
+        <button type="button" id="reset">Reset defaults</button>
+        <span id="designStatus" role="status"></span>
+        <button type="submit" id="apply">Apply &amp; fly</button>
+      </div>
+    </form>
+  </dialog>
+  <main>
+    <canvas id="scene" aria-label="Fixed-wing flight in 3D"></canvas>
+    <nav class="glass" aria-label="Camera">
+      <button data-camera="chase" aria-pressed="true">Chase</button>
+      <button data-camera="orbit" aria-pressed="false" title="Drag to rotate and scroll to zoom">Orbit</button>
+      <button data-camera="map" aria-pressed="false">Overview</button>
+    </nav>
+    <label id="phase" class="glass" hidden>Phase
+      <select id="phaseSelect" aria-label="Jump to runway flight phase"></select>
+    </label>
+    <div id="notice" role="status">Preparing flight…</div>
+    <section class="instruments glass">
+      <h2>Flight data</h2>
+      <div>Airspeed <b><span id="speed">—</span> <small>m/s</small></b></div>
+      <div>Altitude <b><span id="alt">—</span> <small>m</small></b></div>
+      <div>Heading <b id="heading">—</b></div>
+      <div>Roll <b id="roll">—</b></div>
+      <div>Pitch <b id="pitch">—</b></div>
+      <div>Climb <b><span id="climb">—</span> <small>m/s</small></b></div>
+      <div>Throttle <b id="throttle">—</b></div>
+    </section>
+    <section class="map glass">
+      <h2>Flight path <span id="progress"></span></h2>
+      <canvas id="track" width="420" height="340" aria-label="North-up trajectory"></canvas>
+      <canvas id="altitudePlot" width="420" height="146" aria-label="Runway altitude over time" hidden></canvas>
+      <label><input id="estimate" type="checkbox">Kalman track</label>
+    </section>
+    <section class="playback glass" aria-label="Playback">
+      <button id="restart" title="Restart" aria-label="Restart">
+        <svg viewBox="0 0 24 24"><path d="M5 4h2v16H5zm14 0L8 12l11 8z"/></svg>
+      </button>
+      <button id="play" aria-label="Pause" title="Play or pause (space)">
+        <svg viewBox="0 0 24 24"><path id="playIcon" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+      </button>
+      <output id="time">00:00</output>
+      <input id="seek" aria-label="Flight time in seconds" type="range" min="0" max="60" step="0.001" value="0">
+      <output id="duration">01:00</output>
+      <select id="rate" aria-label="Playback speed">
+        <option value=".25">0.25×</option><option value=".5">0.5×</option>
+        <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+      </select>
+    </section>
+  </main>
+  <script type="module">
+    import('./viewer.js').catch(error => {
+      console.error(error);
+      document.getElementById('notice').textContent = 'Could not start 3D view. Check WebGL 2 support and reload.';
+      document.getElementById('status').textContent = 'Unavailable';
+    });
+  </script>
+</body>
+</html>

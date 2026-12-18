@@ -1,0 +1,3 @@
+/build-viewer/
+__pycache__/
+*.egg-info/

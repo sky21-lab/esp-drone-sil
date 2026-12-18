@@ -37,6 +37,9 @@ SIL_API void silTrimLevel(silHandle_t handle,
                           float headingDeg);
 
 SIL_API void silSetWind(silHandle_t handle, float windN, float windE, float windD);
+// Zero speed starts at rest on the runway. Otherwise use steady flight trim.
+SIL_API void silTrimPath(silHandle_t handle, float speed, float altitude, float headingDeg, float pathDeg);
+SIL_API void silSetRunwayMode(silHandle_t handle, fwRunwayMode_t mode, float brakeDecel);
 SIL_API void silSetGpsDropout(silHandle_t handle, bool dropoutActive);
 SIL_API void silSetFeedbackSource(silHandle_t handle, silFeedbackSource_t source);
 SIL_API void silSetFlightMode(silHandle_t handle, fwFlightMode_t mode);

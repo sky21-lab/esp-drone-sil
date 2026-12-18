@@ -14,6 +14,13 @@ class FlightMode(IntEnum):
     WAYPOINT = 3
 
 
+class RunwayMode(IntEnum):
+    OFF = 0
+    ROLL = 1
+    ROTATE = 2
+    BRAKE = 3
+
+
 class MpuAccRange(IntEnum):
     ACC_2G = 0
     ACC_4G = 1

@@ -5,6 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Export compile commands for IDE tooling
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -97,8 +98,8 @@ set_target_properties(esp_drone_sil PROPERTIES
 )
 
 if(MINGW)
-  # Statically link libgcc/libstdc++ into the DLL so Python ctypes needs no extra runtime DLLs
-  target_link_options(esp_drone_sil PRIVATE -static-libgcc -static-libstdc++)
+  # Include libwinpthread as well so ctypes can load the DLL without MSYS2 on PATH.
+  target_link_options(esp_drone_sil PRIVATE -static)
 endif()
 
 target_include_directories(esp_drone_sil PUBLIC

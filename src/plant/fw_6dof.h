@@ -145,10 +145,16 @@ typedef struct {
   double simTimeSec;
 } fw6dofState_t;
 
+typedef enum {
+  FW_RUNWAY_OFF, FW_RUNWAY_ROLL, FW_RUNWAY_ROTATE, FW_RUNWAY_BRAKE
+} fwRunwayMode_t;
+
 typedef struct {
   fw6dofParams_t params;
   fw6dofState_t state;
   fwWind_t wind;
+  fwRunwayMode_t runwayMode;
+  float brakeDecel;
 } fw6dofModel_t;
 
 void fw6dofGetDefaultParams(fw6dofParams_t *params);
@@ -169,6 +175,11 @@ void fw6dofComputeLevelTrim(fw6dofModel_t *model,
                             float headingRad,
                             fwActuators_t *trimActuatorsOut,
                             bool applyToModel);
+
+// Steady climb (+) or descent (-) in still air, path angle in radians.
+void fw6dofComputePathTrim(fw6dofModel_t *model, float targetAirspeed,
+                          float altitudeMeters, float headingRad, float pathRad,
+                          fwActuators_t *trimActuatorsOut, bool applyToModel);
 
 /**
  * Advance the 6-DOF plant by dt seconds using RK4 integration.

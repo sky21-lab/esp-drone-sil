@@ -15,3 +15,6 @@ dependencies = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["esp_drone_sil*"]
+
+[tool.setuptools.package-data]
+esp_drone_sil = ["web/*", "web/vendor/three/*"]

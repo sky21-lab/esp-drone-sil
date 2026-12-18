@@ -15,6 +15,7 @@ from .types import (
     FwStabilizerSetpoint,
     FwWaypoint,
     FwWaypointNavConfig,
+    RunwayMode,
     SilConfig,
     SilTelemetry,
 )
@@ -33,10 +34,14 @@ def find_sil_library(explicit_path: Optional[str] = None) -> Path:
 
     repo_root = Path(__file__).resolve().parents[2]
     sys_name = platform.system()
-    lib_name = "esp_drone_sil.dll" if sys_name == "Windows" else ("libesp_drone_sil.dylib" if sys_name == "Darwin" else "libesp_drone_sil.so")
+    # CMake uses PREFIX "" on all platforms.
+    suffix = {"Windows": ".dll", "Darwin": ".dylib"}.get(sys_name, ".so")
+    lib_name = "esp_drone_sil" + suffix
+    names = [lib_name] if sys_name == "Windows" else [lib_name, "lib" + lib_name]
     candidates = [
-        repo_root / "build" / "bin" / lib_name,
-        repo_root / "build" / lib_name,
+        repo_root / folder / name
+        for folder in ("build-viewer/bin", "build/bin", "build")
+        for name in names
     ]
     for c in candidates:
         if c.exists():
@@ -76,6 +81,12 @@ def _configure_lib(lib: ctypes.CDLL) -> ctypes.CDLL:
 
     lib.silTrimLevel.argtypes = [c_void_p, c_float, c_float, c_float]
     lib.silTrimLevel.restype = None
+
+    if hasattr(lib, "silTrimPath"):
+        lib.silTrimPath.argtypes = [c_void_p, c_float, c_float, c_float, c_float]
+        lib.silTrimPath.restype = None
+        lib.silSetRunwayMode.argtypes = [c_void_p, c_int, c_float]
+        lib.silSetRunwayMode.restype = None
 
     lib.silSetWind.argtypes = [c_void_p, c_float, c_float, c_float]
     lib.silSetWind.restype = None
@@ -181,6 +192,20 @@ class SilSimulator:
 
     def trim_level(self, airspeed_mps: float = 16.0, altitude_m: float = 100.0, heading_deg: float = 0.0) -> None:
         self._lib.silTrimLevel(self._handle, airspeed_mps, altitude_m, heading_deg)
+
+    def trim_path(self, speed: float, altitude: float, heading: float, path_deg: float) -> None:
+        if not hasattr(self._lib, "silTrimPath"):
+            raise RuntimeError("Rebuild the SIL library for runway flights")
+        self._lib.silTrimPath(self._handle, speed, altitude, heading, path_deg)
+
+    def set_runway_mode(self, mode: RunwayMode, brake_decel: float = 0.0) -> None:
+        self._lib.silSetRunwayMode(self._handle, int(mode), brake_decel)
+
+    def advance(self, steps: int) -> SilTelemetry:
+        if not 1 <= steps <= 0xffffffff:
+            raise ValueError("Invalid SIL step count")
+        self._lib.silStepBatch(self._handle, steps, 1, None, 0)
+        return self.telemetry()
 
     def set_pose_euler(
         self,

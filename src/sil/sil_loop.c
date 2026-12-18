@@ -122,10 +122,21 @@ void silInit(silContext_t *ctx, const silConfig_t *cfg) {
 }
 
 void silTrimAndSyncEstimator(silContext_t *ctx, float targetAirspeed, float altitudeM, float headingDeg) {
+  silInitFlightPath(ctx, targetAirspeed > 5.0f ? targetAirspeed : 16.0f, altitudeM, headingDeg, 0.0f);
+}
+
+void silInitFlightPath(silContext_t *ctx, float targetAirspeed, float altitudeM, float headingDeg, float pathDeg) {
   if (!ctx) return;
   const float headingRad = headingDeg * DEG_TO_RAD;
-  fwActuators_t trimAct;
-  fw6dofComputeLevelTrim(&ctx->plant, targetAirspeed, altitudeM, headingRad, &trimAct, true);
+  fwActuators_t trimAct = {0};
+  if (targetAirspeed == 0.0f) {
+    fw6dofInit(&ctx->plant, &ctx->cfg.plantParams);
+    ctx->plant.runwayMode = FW_RUNWAY_ROLL;
+    fw6dofSetPoseEuler(&ctx->plant, 0, 0, 0, 0, 0, headingRad, 0, 0, 0, 0, 0, 0);
+  } else {
+    ctx->plant.runwayMode = FW_RUNWAY_OFF;
+    fw6dofComputePathTrim(&ctx->plant, targetAirspeed, altitudeM, headingRad, pathDeg * DEG_TO_RAD, &trimAct, true);
+  }
 
   // Sync stabilizer feed-forward to exact trim
   ctx->stabilizer.cfg.trimElevator = trimAct.elevator;
